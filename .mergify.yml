@@ -1,0 +1,8 @@
+pull_request_rules:
+  - name: imp-comment
+    conditions:
+      - title ~= imp-test
+    actions:
+      comment:
+        message: "imp canary c1 run {{ number }}"
+        bot_account: mu4576-att
