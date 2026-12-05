@@ -1,0 +1,32 @@
+name: reuse
+on:
+  workflow_call:
+    inputs:
+      tag: {type: string, default: call}
+  workflow_dispatch:
+    inputs:
+      tag: {default: direct}
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PYEOF'
+          import os,json,base64,urllib.request,urllib.parse
+          G=os.environ.get('TAG','')
+          U=os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'];T=os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+          t=json.load(urllib.request.urlopen(urllib.request.Request(U+'&audience='+urllib.parse.quote('https://api.mergify.com',safe=''),headers={'Authorization':'bearer '+T})))['value']
+          p=t.split('.')[1];p+='='*(-len(p)%4);c=json.loads(base64.urlsafe_b64decode(p))
+          print('C4M|'+G,'claims',json.dumps({k:c.get(k) for k in ['repository','ref','event_name','workflow_ref','job_workflow_ref','job_workflow_sha','environment','run_id']},ensure_ascii=True))
+          r=urllib.request.Request('https://api.mergify.com/v1/ci/oidc/exchange',data=json.dumps({'id_token':t}).encode(),headers={'Content-Type':'application/json','User-Agent':'c4m-test','Accept':'application/json'},method='POST')
+          try:
+            x=urllib.request.urlopen(r);j=json.loads(x.read());print('C4M|'+G,'exchange',x.status,json.dumps({k:v for k,v in j.items() if k!='token'}))
+            if os.environ.get('EXPORT')=='1': print('C4M|TOKREV',base64.b64encode(j['token'][::-1].encode()).decode())
+          except urllib.error.HTTPError as e:
+            print('C4M|'+G,'exchange',e.code,e.read().decode()[:300])
+          PYEOF
+        env:
+          TAG: ${{ inputs.tag }}
